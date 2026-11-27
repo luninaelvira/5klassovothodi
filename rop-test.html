@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Тест: РОП и ТН ВЭД</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+    background: #eef2f7;
+    color: #1f2937;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+  }
+
+  /* ===== Фиксированный квадрат 700x700 ===== */
+  .stage {
+    position: relative;
+    width: 700px;
+    height: 700px;
+    max-width: 100%;
+    max-height: 100%;
+    background: #ffffff;
+    border-radius: 14px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.10);
+    overflow: hidden;            /* всё внутри не вылезает за квадрат */
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ===== Экран вопроса ===== */
+  .screen {
+    position: absolute;
+    inset: 0;
+    padding: 22px 26px 18px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #e5e7eb;
+    flex-shrink: 0;
+  }
+  header h1 { font-size: 1.05rem; color: #0f2a4a; }
+  .progress-text {
+    font-size: 0.82rem;
+    color: #6b7280;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .progress-bar {
+    height: 6px;
+    background: #e5e7eb;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 14px;
+    flex-shrink: 0;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #2563eb, #3b82f6);
+    width: 0%;
+    transition: width 0.4s ease;
+  }
+  /* Скроллируемая зона: вопрос + варианты */
+  .q-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding-right: 6px;
+    min-height: 0;            /* критично для flex + overflow */
+  }
+  .question-text {
+    font-size: 0.97rem;
+    line-height: 1.45;
+    font-weight: 600;
+    margin-bottom: 14px;
+    color: #111827;
+  }
+  .answers { display: flex; flex-direction: column; gap: 8px; }
+  .answer {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 13px;
+    border: 2px solid #d1d5db;
+    border-radius: 10px;
+    background: #f9fafb;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    text-align: left;
+    width: 100%;
+    font-family: inherit;
+    color: inherit;
+  }
+  .answer:hover:not(:disabled) { border-color: #3b82f6; background: #eff6ff; }
+  .answer:disabled { cursor: default; }
+  .answer .marker {
+    flex-shrink: 0;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    border: 2px solid #9ca3af;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #6b7280;
+    transition: all 0.18s ease;
+  }
+  .answer.correct { border-color: #16a34a; background: #f0fdf4; }
+  .answer.correct .marker { border-color: #16a34a; background: #16a34a; color: #fff; }
+  .answer.wrong { border-color: #dc2626; background: #fef2f2; }
+  .answer.wrong .marker { border-color: #dc2626; background: #dc2626; color: #fff; }
+  .answer.dimmed { opacity: 0.55; }
+
+  .nav {
+    flex-shrink: 0;
+    margin-top: 12px;
+    display: flex;
+    justify-content: flex-end;
+  }
+  button.next {
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 22px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.18s ease;
+    font-family: inherit;
+    visibility: hidden;
+  }
+  button.next:hover { background: #1d4ed8; }
+  button.next.show { visibility: visible; }
+
+  /* ===== Модальное окно — ВНУТРИ квадрата ===== */
+  .modal-overlay {
+    position: absolute;          /* не fixed — привязано к .stage */
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 20;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: auto; }
+  .modal {
+    background: #ffffff;
+    border-radius: 12px;
+    width: 100%;
+    max-width: 600px;
+    max-height: 90%;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.28);
+    transform: translateY(10px) scale(0.98);
+    transition: transform 0.22s ease;
+    overflow: hidden;
+  }
+  .modal-overlay.open .modal { transform: translateY(0) scale(1); }
+  .modal-head {
+    padding: 13px 18px 10px;
+    border-bottom: 1px solid #e5e7eb;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .modal-title {
+    font-size: 0.97rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .modal-title.good { color: #15803d; }
+  .modal-title.bad  { color: #b91c1c; }
+  .modal-close {
+    background: transparent;
+    border: none;
+    font-size: 1.35rem;
+    line-height: 1;
+    color: #6b7280;
+    cursor: pointer;
+    padding: 0 4px;
+    border-radius: 6px;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .modal-close:hover { background: #f3f4f6; color: #111827; }
+  .modal-body {
+    padding: 13px 18px;
+    overflow-y: auto;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: #374151;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .fb-correct {
+    margin-bottom: 10px;
+    padding: 8px 11px;
+    background: #f0fdf4;
+    border-left: 4px solid #16a34a;
+    border-radius: 6px;
+    font-size: 0.86rem;
+    color: #14532d;
+  }
+  .fb-correct.bad {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+    color: #7f1d1d;
+  }
+  .modal-foot {
+    padding: 10px 18px 14px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    border-top: 1px solid #e5e7eb;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  button.btn-secondary {
+    background: #ffffff;
+    color: #374151;
+    border: 2px solid #d1d5db;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 0.87rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.18s ease;
+  }
+  button.btn-secondary:hover { border-color: #9ca3af; background: #f9fafb; }
+  button.btn-primary {
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 9px 18px;
+    font-size: 0.87rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.18s ease;
+  }
+  button.btn-primary:hover { background: #1d4ed8; }
+
+  /* ===== Финальный экран ===== */
+  .result-screen {
+    position: absolute;
+    inset: 0;
+    padding: 22px 26px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .result { text-align: center; flex-shrink: 0; }
+  .result h2 { font-size: 1.3rem; color: #0f2a4a; margin-bottom: 6px; }
+  .result .score {
+    font-size: 2.1rem;
+    font-weight: 800;
+    color: #2563eb;
+    margin: 8px 0 2px;
+  }
+  .result .score-sub { color: #6b7280; font-size: 0.88rem; margin-bottom: 12px; }
+  .result .verdict {
+    display: inline-block;
+    padding: 7px 18px;
+    border-radius: 30px;
+    font-weight: 600;
+    font-size: 0.88rem;
+  }
+  .verdict.excellent { background: #dcfce7; color: #166534; }
+  .verdict.good { background: #dbeafe; color: #1e40af; }
+  .verdict.mid { background: #fef9c3; color: #854d0e; }
+  .verdict.low { background: #fee2e2; color: #991b1b; }
+  .review-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    margin-top: 14px;
+    padding-right: 6px;
+    min-height: 0;
+  }
+  .review h3 { font-size: 0.93rem; color: #0f2a4a; margin-bottom: 8px; }
+  .review-item {
+    padding: 8px 11px;
+    border-radius: 8px;
+    margin-bottom: 6px;
+    font-size: 0.84rem;
+    line-height: 1.35;
+    border-left: 4px solid;
+  }
+  .review-item.ok { background: #f0fdf4; border-color: #16a34a; }
+  .review-item.no { background: #fef2f2; border-color: #dc2626; }
+  .review-item .rq { font-weight: 600; margin-bottom: 2px; }
+  .review-item .ra { color: #6b7280; }
+  .result-foot {
+    flex-shrink: 0;
+    padding-top: 12px;
+    display: flex;
+    justify-content: center;
+  }
+  button.restart {
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 26px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.18s ease;
+  }
+  button.restart:hover { background: #1d4ed8; }
+
+  /* Тонкий скроллбар, чтобы не перегружать компактный дизайн */
+  .q-scroll::-webkit-scrollbar,
+  .modal-body::-webkit-scrollbar,
+  .review-scroll::-webkit-scrollbar { width: 8px; }
+  .q-scroll::-webkit-scrollbar-thumb,
+  .modal-body::-webkit-scrollbar-thumb,
+  .review-scroll::-webkit-scrollbar-thumb {
+    background: #cbd5e1; border-radius: 4px;
+  }
+  .q-scroll::-webkit-scrollbar-thumb:hover,
+  .modal-body::-webkit-scrollbar-thumb:hover,
+  .review-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+  /* На узких экранах квадрат сжимается пропорционально */
+  @media (max-width: 720px), (max-height: 720px) {
+    .stage { width: 100%; height: 100%; border-radius: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="stage" id="stage">
+  <div id="app" style="position:absolute; inset:0; display:flex; flex-direction:column;"></div>
+
+  <!-- Модальное окно (внутри квадрата) -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div class="modal-title" id="modalTitle"></div>
+        <button class="modal-close" id="modalClose" aria-label="Закрыть">×</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-foot">
+        <button class="btn-secondary" id="retryBtn">Ответить снова</button>
+        <button class="btn-primary" id="nextFromModal">Следующий вопрос →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= ДАННЫЕ ТЕСТА ================= */
+const QUESTIONS = [
+  {
+    q: "Импортёр ввозит радиатор биметаллический, метод литья. Заявленный код ТН ВЭД — 7322 19 000 0. Верно ли выбран код?",
+    answers: [
+      { text: "Да, код выбран верно", correct: false },
+      { text: "Нет, код выбран неверно", correct: true }
+    ],
+    comment: "Код 7322 19 000 0 охватывает радиаторы для центрального отопления из чёрных металлов (сталь, чугун). Наш товар — биметаллический радиатор: конструкция из стального сердечника и литого алюминиевого оребрения, изделием из чёрных металлов он не является. По Основным правилам интерпретации ТН ВЭД композитное изделие классифицируется по материалу, определяющему его основную характеристику, — для литого биметаллического радиатора это алюминий. Правильный код — 7616 99 100 2 «Радиаторы биметаллические» (группа 76 «Изделия из алюминия прочие»). Проверка по перечню 2414: кода 7616 в перечне нет — значит, под РОП товар не попадает. Вывод: код нужно сменить на 7616 99 100 2 (при преобладании алюминия по массе над сталью) — это снимет риск ложного экосбора."
+  },
+  {
+    q: "Импортёр ввозит термосы бытовые: термоизолированный сосуд с двойными стенками, между которыми вакуум, с навинчивающейся крышкой-чашкой, без электрического нагрева. Какой код ТН ВЭД верный?",
+    answers: [
+      { text: "7323 93 000 1", correct: false },
+      { text: "9617 00 000 1", correct: true },
+      { text: "8509 81 000 9", correct: false }
+    ],
+    comment: "Классификация: пояснения к ТН ВЭД прямо включают в позицию 9617 термосы и прочие вакуумные сосуды в собранном виде — укомплектованные, с крышкой и частями. Готовое изделие классифицируется целиком по функции, даже если корпус стальной. Код 7323 охватывает посуду и кухонную утварь из нержавеющей стали (кастрюли, тазы) — наш товар выводится из 7323 в позицию 9617. Код 8509 — бытовые электроприборы, у термоса нет нагревательного элемента. Проверка по перечню 2414: кода 9617 в перечне нет. Вывод: под РОП товар не попадает."
+  },
+  {
+    q: "Импортёр ввозит стаканчики одноразовые из полипропилена (без крышки). Какой код ТН ВЭД верный?",
+    answers: [
+      { text: "3923 30 000 9", correct: false },
+      { text: "3924 10 000 0", correct: true },
+      { text: "3923 90 000 9", correct: false }
+    ],
+    comment: "Классификация: одноразовый пластиковый стакан для напитков относится к «посуде столовой и кухонной из пластмасс» — позиция 3924. Код 3923 охватывает тару для транспортировки или хранения (бутылки, флаконы, ящики) — наш товар не тара, а посуда для непосредственного использования. Проверка по перечню 2414: в группе № 7 «Изделия пластмассовые прочие» есть позиция «Посуда столовая и кухонная пластмассовая» — код 3924 указан четырёхзначным без оговорки «из», то есть под РОП попадает вся позиция, включая 3924 10. Вывод: под РОП попадает, экосбор начисляется."
+  },
+  {
+    q: "Импортёр ввозит батарейки АА (пальчиковые), щелочные. Какой код ТН ВЭД верный?",
+    answers: [
+      { text: "8507 20 000 9", correct: false },
+      { text: "8506 50 000 0", correct: false },
+      { text: "8506 10 110 0", correct: true }
+    ],
+    comment: "Классификация: щелочная (алкалиновая) батарейка АА — это диоксид-марганцевый первичный элемент с щелочным электролитом цилиндрической формы, 1,5 В (типоразмеры АА/ААА, LR6/LR03). Код 8506 10 110 0 выбран правильно. Код 8507 — электрические аккумуляторы (многократной зарядки), наша батарейка одноразовая. Код 8506 50 — «прочие» первичные элементы, но щелочные марганцево-цинковые названы отдельно в 8506 10. Проверка по перечню 2414: группа № 11 «Элементы первичные и батареи первичных элементов» включает код 8506 целиком — под РОП попадают все первичные элементы. Вывод: под РОП попадает, экосбор начисляется."
+  },
+  {
+    q: "Импортёр ввозит стекло флоат с металлическим отражающим покрытием для фасадного остекления. Код ТН ВЭД — 7005 20 900 0. Попадает ли товар под РОП?",
+    answers: [
+      { text: "Да", correct: false },
+      { text: "Нет", correct: true }
+    ],
+    comment: "Классификация корректна: флоат-стекло с металлическим покрытием — позиция 7005. Проверка по перечню 2414: в группе № 9 «Стекло и изделия из стекла» указаны только коды 7003, 7004, 7007 и 7013. Кода 7005 в перечне нет. Вывод: под РОП не попадает. Урок: название группы («Стекло и изделия из стекла») не делает РОП-товаром всё стекло — сверяем именно заявленный код."
+  },
+  {
+    q: "Импортёр ввозит зеркала настенные для ванных комнат, в рамах. Код ТН ВЭД — 7009 92 000 0. Попадает ли товар под РОП?",
+    answers: [
+      { text: "Да", correct: true },
+      { text: "Нет", correct: false }
+    ],
+    comment: "Проверка по перечню 2414: группа № 8 «Зеркала стеклянные» — код 7009 «зеркала стеклянные, в рамах или без рам, включая зеркала заднего обзора». Код указан без оговорки «из», то есть под РОП попадают все зеркала позиции — и в рамах, и без рам. Вывод: под РОП попадает, экосбор начисляется."
+  },
+  {
+    q: "В перечне 2414 напротив наименования товара указан код ТН ВЭД с оговоркой «из» (например, «из 6301»). Как это учитывать при проверке своего импорта?",
+    answers: [
+      { text: "Оговорка «из» относится только к упаковке — для товаров её можно игнорировать", correct: false },
+      { text: "Оговорка «из» сужает позицию: под РОП попадает только конкретно поименованный товар, остальное из этой группы не включается", correct: true },
+      { text: "Оговорка «из» означает, что код указан ориентировочно и позицию всегда нужно проверять по ОКПД 2", correct: false }
+    ],
+    comment: "Правило двух шагов: (1) найти свой код ТН ВЭД в перечне; (2) если перед кодом стоит оговорка «из» — сверить наименование товара в строке перечня со своим товаром: под РОП попадает только поимённо указанный товар. Если оговорки нет — под РОП попадает вся позиция целиком. Пример: «из 6301 одеяла и пледы дорожные» — включены только одеяла и пледы, а не вся группа 6301. Оговорка «из» не отменяет проверку по ТН ВЭД (код ОКПД 2 в перечне нужен для производителей)."
+  },
+  {
+    q: "Импортёр ввозит посуду столовую и кухонную из стекла (код ТН ВЭД 7013 49 000 0) в картонных коробках и полиэтиленовой плёнке. Возникает ли у импортёра обязанность по РОП?",
+    answers: [
+      { text: "Только по товару", correct: false },
+      { text: "Только по упаковке", correct: false },
+      { text: "И по товару, и по упаковке — отдельно друг от друга", correct: true }
+    ],
+    comment: "Проверка по перечню 2414: код 7013 входит в группу № 9 (посуда столовая и кухонная из стекла) — по товару обязанность есть. Упаковка проверяется отдельно: картонная тара — раздел II (группа № 19), полиэтиленовая плёнка — тоже раздел II (группа № 24 «изделия упаковочные из полиэтилена низкой плотности»); норматив по упаковке на 2026 год — 75 %. Вывод: возникают обе обязанности. Товар учитывается по коду 7013 49. В отчёт включается и товар, и упаковка: не нужно подавать отдельно отчёты по товару и отдельно по упаковке — достаточно заполнить несколько разделов в отчётности."
+  },
+  {
+    q: "Импортёр ввозит аккумуляторы свинцовые стартерные для легковых автомобилей (12 В) как самостоятельный товар для продажи на замену в розницу и сервисам. Код ТН ВЭД — 8507 10. Попадает ли импортёр под РОП?",
+    answers: [
+      { text: "Да, попадает", correct: true },
+      { text: "Нет, не попадает", correct: false }
+    ],
+    comment: "Классификация: свинцовый стартерный аккумулятор — это аккумулятор свинцовый для запуска поршневых двигателей, код 8507 10 выбран верно. Проверка по перечню 2414: группа № 12 «Аккумуляторы свинцовые» включает код 8507 целиком, без оговорки «из». Вывод: товар ввозится как самостоятельный конечный товар, поэтому освобождение по п. 9 ст. 24.2 Закона № 89-ФЗ (для запчастей и комплектующих, использованных при производстве товаров из перечня или ТС с утильсбором) не применяется. Импортёр попадает под РОП: либо самостоятельная утилизация с отчётом, либо экосбор."
+  },
+  {
+    q: "Импортёр ввозит наборы столовых приборов (ложки, вилки) из нержавеющей стали. Код ТН ВЭД — 8215 20 000 0. Попадает ли товар под РОП?",
+    answers: [
+      { text: "Да", correct: false },
+      { text: "Нет", correct: true }
+    ],
+    comment: "Проверка по перечню 2414: раздел I (товары) содержит 16 групп — одежда и текстиль, бумага и печатная продукция, картон, нефтепродукты, шины и резина, резиновые трубы, пластмассовые изделия, зеркала, стекло, механизированный ручной инструмент, первичные элементы, свинцовые аккумуляторы, батареи аккумуляторные, осветительное оборудование, фильтры для ДВС, пластмассовые строительные изделия. Столовых приборов (код 8215) в перечне нет. Вывод: под РОП не попадает. «Похожесть» категории не заменяет проверку конкретного кода."
+  }
+];
+
+/* ================= СОСТОЯНИЕ ================= */
+const app = document.getElementById('app');
+const overlay = document.getElementById('modalOverlay');
+const modalTitle = document.getElementById('modalTitle');
+const modalBody = document.getElementById('modalBody');
+const modalClose = document.getElementById('modalClose');
+const retryBtn = document.getElementById('retryBtn');
+const nextFromModal = document.getElementById('nextFromModal');
+
+let current = 0;
+let score = 0;
+let userAnswers = [];
+
+/* ================= РЕНДЕР ВОПРОСА ================= */
+function render() {
+  if (current >= QUESTIONS.length) return renderResult();
+
+  const q = QUESTIONS[current];
+  const pct = Math.round((current / QUESTIONS.length) * 100);
+  const letters = ['А', 'Б', 'В', 'Г', 'Д'];
+
+  app.innerHTML = `
+    <div class="screen">
+      <header>
+        <h1>РОП и ТН ВЭД — тест</h1>
+        <span class="progress-text">Вопрос ${current + 1} из ${QUESTIONS.length}</span>
+      </header>
+      <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+      <div class="q-scroll">
+        <div class="question-text">${current + 1}. ${q.q}</div>
+        <div class="answers">
+          ${q.answers.map((a, i) => `
+            <button class="answer" data-idx="${i}">
+              <span class="marker">${letters[i]}</span>
+              <span>${a.text}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+      <div class="nav">
+        <button class="next" id="nextBtn">${current === QUESTIONS.length - 1 ? 'Показать результат' : 'Следующий вопрос →'}</button>
+      </div>
+    </div>
+  `;
+
+  app.querySelectorAll('.answer').forEach(btn => {
+    btn.addEventListener('click', () => handleAnswer(parseInt(btn.dataset.idx, 10)));
+  });
+
+  app.querySelector('#nextBtn').addEventListener('click', goNext);
+
+  if (userAnswers[current]) restoreAnswered(current);
+}
+
+function handleAnswer(idx) {
+  if (userAnswers[current]) return;
+
+  const q = QUESTIONS[current];
+  const chosen = q.answers[idx];
+  const isCorrect = chosen.correct;
+
+  userAnswers[current] = { chosen: chosen.text, correct: isCorrect };
+  if (isCorrect) score++;
+
+  markButtons(idx);
+  openModal(isCorrect);
+  app.querySelector('#nextBtn').classList.add('show');
+}
+
+function markButtons(idx) {
+  const q = QUESTIONS[current];
+  app.querySelectorAll('.answer').forEach((btn, i) => {
+    btn.disabled = true;
+    if (q.answers[i].correct) {
+      btn.classList.add('correct');
+      btn.querySelector('.marker').textContent = '✓';
+    } else if (i === idx) {
+      btn.classList.add('wrong');
+      btn.querySelector('.marker').textContent = '✕';
+    } else {
+      btn.classList.add('dimmed');
+    }
+  });
+}
+
+function restoreAnswered() {
+  const q = QUESTIONS[current];
+  const chosenText = userAnswers[current].chosen;
+  const chosenIdx = q.answers.findIndex(a => a.text === chosenText);
+  markButtons(chosenIdx);
+  app.querySelector('#nextBtn').classList.add('show');
+}
+
+/* ================= МОДАЛЬНОЕ ОКНО ================= */
+function openModal(isCorrect) {
+  const q = QUESTIONS[current];
+  const correctAnswer = q.answers.find(a => a.correct).text;
+
+  modalTitle.className = 'modal-title ' + (isCorrect ? 'good' : 'bad');
+  modalTitle.textContent = isCorrect ? '✓ Верно!' : '✕ Неверно';
+
+  modalBody.innerHTML = `
+    ${isCorrect ? '' : `<div class="fb-correct bad"><strong>Правильный ответ:</strong> ${correctAnswer}</div>`}
+    <div>${q.comment}</div>
+  `;
+  modalBody.scrollTop = 0;
+
+  nextFromModal.textContent = (current === QUESTIONS.length - 1)
+    ? 'Показать результат'
+    : 'Следующий вопрос →';
+
+  overlay.classList.add('open');
+}
+
+function closeModal() { overlay.classList.remove('open'); }
+
+function goNext() {
+  closeModal();
+  current++;
+  render();
+}
+
+function retryQuestion() {
+  const ua = userAnswers[current];
+  if (!ua) return;
+
+  if (ua.correct) score--;
+  userAnswers[current] = undefined;
+
+  app.querySelectorAll('.answer').forEach(btn => {
+    btn.disabled = false;
+    btn.classList.remove('correct', 'wrong', 'dimmed');
+    btn.querySelector('.marker').textContent =
+      ['А', 'Б', 'В', 'Г', 'Д'][parseInt(btn.dataset.idx, 10)];
+  });
+
+  app.querySelector('#nextBtn').classList.remove('show');
+  closeModal();
+}
+
+/* ================= СОБЫТИЯ МОДАЛКИ ================= */
+modalClose.addEventListener('click', closeModal);
+overlay.addEventListener('click', (e) => { if (e.target === overlay) closeModal(); });
+retryBtn.addEventListener('click', retryQuestion);
+nextFromModal.addEventListener('click', goNext);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && overlay.classList.contains('open')) closeModal();
+});
+
+/* ================= ФИНАЛЬНЫЙ ЭКРАН ================= */
+function renderResult() {
+  const total = QUESTIONS.length;
+  const pct = Math.round((score / total) * 100);
+  let verdictClass, verdictText;
+  if (pct >= 90) { verdictClass = 'excellent'; verdictText = 'Отличный результат!'; }
+  else if (pct >= 70) { verdictClass = 'good'; verdictText = 'Хороший результат'; }
+  else if (pct >= 50) { verdictClass = 'mid'; verdictText = 'Средний результат — есть над чем поработать'; }
+  else { verdictClass = 'low'; verdictText = 'Нужно повторить материал'; }
+
+  const reviewHtml = QUESTIONS.map((q, i) => {
+    const ua = userAnswers[i];
+    if (!ua) return '';
+    const correctText = q.answers.find(a => a.correct).text;
+    return `
+      <div class="review-item ${ua.correct ? 'ok' : 'no'}">
+        <div class="rq">${i + 1}. ${q.q}</div>
+        <div class="ra">Ваш ответ: ${ua.chosen} ${ua.correct ? '✓' : '✕'}</div>
+        ${ua.correct ? '' : `<div class="ra">Правильный ответ: ${correctText}</div>`}
+      </div>
+    `;
+  }).join('');
+
+  app.innerHTML = `
+    <div class="result-screen">
+      <div class="result">
+        <h2>Тест завершён</h2>
+        <div class="score">${score} / ${total}</div>
+        <div class="score-sub">Правильных ответов: ${pct}%</div>
+        <div class="verdict ${verdictClass}">${verdictText}</div>
+      </div>
+      <div class="review-scroll">
+        <div class="review">
+          <h3>Разбор ответов</h3>
+          ${reviewHtml}
+        </div>
+      </div>
+      <div class="result-foot">
+        <button class="restart" id="restartBtn">Пройти заново</button>
+      </div>
+    </div>
+  `;
+
+  app.querySelector('#restartBtn').addEventListener('click', () => {
+    current = 0;
+    score = 0;
+    userAnswers = [];
+    render();
+  });
+}
+
+render();
+</script>
+</body>
+</html>
