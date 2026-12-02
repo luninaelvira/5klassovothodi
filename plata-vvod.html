@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Собери формулу — Плата за НВОС</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #e8f0eb;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+  }
+
+  .container {
+    width: 700px;
+    height: 600px;
+    background: #f7faf8;
+    border-radius: 18px;
+    box-shadow: 0 8px 30px rgba(90, 120, 100, 0.15);
+    padding: 16px 22px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .header { display: flex; align-items: center; gap: 9px; flex-shrink: 0; }
+  .header .icon-leaf { width: 28px; height: 28px; fill: #8fb8a0; flex-shrink: 0; }
+  .header h1 { font-size: 15px; font-weight: 600; color: #3d5a4c; letter-spacing: 0.2px; line-height: 1.3; }
+
+  .context {
+    background: #edf4ef;
+    border-radius: 10px;
+    padding: 10px 15px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #4a6558;
+    flex-shrink: 0;
+    border-left: 4px solid #a8c9b4;
+  }
+  .context b { color: #3d5a4c; font-weight: 600; }
+
+  .equation-area { display: flex; align-items: stretch; gap: 8px; flex-shrink: 0; min-height: 64px; }
+
+  .fixed-left {
+    background: #dce8e0;
+    border-radius: 10px;
+    padding: 12px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #3d5a4c;
+    border: 1.5px solid #b8d0c2;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .fixed-left .icon-calc { width: 18px; height: 18px; fill: #7fa88e; }
+
+  .equals { font-size: 24px; font-weight: 600; color: #7fa88e; padding: 0 4px; display: flex; align-items: center; flex-shrink: 0; }
+
+  .drop-zone {
+    flex: 1;
+    background: #f0f6f2;
+    border: 2px dashed #b8d0c2;
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .drop-zone.has-items { border-style: solid; border-color: #a8c9b4; background: #f5faf7; }
+  .drop-zone .placeholder { font-size: 14px; color: #9db8a8; font-style: italic; user-select: none; }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 16px;
+    border-radius: 22px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .chip:active { transform: scale(0.96); }
+
+  .chip.pool { background: #e2ede6; color: #3d5a4c; border: 1.5px solid #c5d9cc; }
+  .chip.pool:hover { background: #d4e4da; box-shadow: 0 2px 6px rgba(120,160,135,0.2); }
+  .chip.pool.used { opacity: 0.35; pointer-events: none; filter: grayscale(0.4); }
+  .chip.in-zone { background: #c8e0d2; color: #2e4a3c; border: 1.5px solid #9dc4ad; }
+  .chip.in-zone:hover { background: #b8d4c3; }
+  .chip.in-zone.correct { background: #c5e8d0; border-color: #6db88a; color: #2a5e3c; }
+  .chip.in-zone.wrong { background: #f2d4d4; border-color: #d48a8a; color: #8a3030; }
+
+  .times { font-size: 18px; font-weight: 600; color: #7fa88e; padding: 0 2px; }
+
+  .pool-area { background: #edf4ef; border-radius: 12px; padding: 14px 16px; flex-shrink: 0; }
+  .pool-label {
+    font-size: 12px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.7px; color: #7a9a87; margin-bottom: 10px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .pool-label .icon-cube { width: 16px; height: 16px; fill: #8fb8a0; }
+  .pool-chips { display: flex; flex-wrap: wrap; gap: 9px; }
+
+  .actions { display: flex; align-items: center; gap: 14px; flex-shrink: 0; min-height: 44px; }
+
+  .btn-check {
+    background: #8fb8a0; color: #fff; border: none; border-radius: 10px;
+    padding: 11px 34px; font-size: 14px; font-weight: 600; cursor: pointer;
+    transition: background 0.2s, box-shadow 0.2s;
+    letter-spacing: 0.3px; display: flex; align-items: center; gap: 7px; flex-shrink: 0;
+  }
+  .btn-check:hover { background: #7aa88e; box-shadow: 0 3px 10px rgba(120,160,135,0.3); }
+  .btn-check:active { transform: scale(0.98); }
+  .btn-check .icon-check { width: 17px; height: 17px; fill: #fff; }
+
+  .message { font-size: 14px; line-height: 1.4; flex: 1; }
+  .message.success { color: #4a8a62; font-weight: 500; }
+  .message.error { color: #b06060; }
+
+  .explanation-modal {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    background: #fbfdfb;
+    border-top: 2px solid #a8c9b4;
+    border-radius: 0 0 18px 18px;
+    box-shadow: 0 -6px 20px rgba(90,120,100,0.18);
+    padding: 12px 22px 16px;
+    font-size: 11px;
+    line-height: 1.45;
+    color: #4a6558;
+    display: none;
+    z-index: 20;
+    animation: slideUp 0.25s ease-out;
+  }
+  .explanation-modal.visible { display: block; }
+
+  .exp-title {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #7a9a87;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .exp-title .icon-info { width: 12px; height: 12px; fill: #8fb8a0; }
+
+  .exp-body p { margin: 0 0 3px 0; padding-left: 4px; }
+  .exp-body p:last-child { margin-bottom: 0; }
+  .exp-body b { color: #3d5a4c; font-weight: 600; }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(15px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20% { transform: translateX(-3px); }
+    40% { transform: translateX(3px); }
+    60% { transform: translateX(-2px); }
+    80% { transform: translateX(2px); }
+  }
+  .shake { animation: shake 0.35s ease-in-out; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <svg class="icon-leaf" viewBox="0 0 24 24"><path d="M17 8C8 10 5.9 16.17 3.82 21.34l1.89.66.95-2.3c.48.17.98.3 1.34.3C19 20 22 3 22 3c-1 2-8 2.25-13 3.25S2 11.5 2 13.5s1.75 3.75 1.75 3.75C7 8 17 8 17 8z"/></svg>
+    <h1>Ситуационная задача — собери формулу платы за НВОС</h1>
+  </div>
+
+  <div class="context">
+    ООО «Армерия» — объект <b>I категории</b>, не на ООПТ, КЭР есть. Производство смазочных материалов из нефтепродуктов. Размещает отходы на <b>собственном ОРО</b>.<br>
+    Отход: растительные отходы при уходе за древесно-кустарниковыми посадками (<b>ФККО 7 31 300 02 20 5</b>), <b>10 тонн</b> (20 м³). Превышения лимита нет. Расчёт за <b>2026 год</b>.
+  </div>
+
+  <div class="equation-area">
+    <div class="fixed-left">
+      <svg class="icon-calc" viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-8 14H7v-2h4v2zm0-4H7v-2h4v2zm0-4H7V7h4v2zm6 8h-4v-2h4v2zm0-4h-4v-2h4v2zm0-4h-4V7h4v2z"/></svg>
+      Сумма платежа
+    </div>
+    <span class="equals">=</span>
+    <div class="drop-zone" id="dropZone">
+      <span class="placeholder">Перетащите или нажмите на элементы ниже…</span>
+    </div>
+  </div>
+
+  <div class="pool-area">
+    <div class="pool-label">
+      <svg class="icon-cube" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      Доступные элементы
+    </div>
+    <div class="pool-chips" id="poolChips"></div>
+  </div>
+
+  <div class="actions">
+    <button class="btn-check" id="checkBtn">
+      <svg class="icon-check" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+      Проверить
+    </button>
+    <div class="message" id="message"></div>
+  </div>
+
+  <div class="explanation-modal" id="explanationModal">
+    <div class="exp-title">
+      <svg class="icon-info" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+      Разбор коэффициентов
+    </div>
+    <div class="exp-body">
+      <p><b>К инд</b> — коэффициент индексации, устанавливаемый Правительством РФ каждый год.</p>
+      <p><b>К стим</b> — стимулирующий коэффициент. Для отходов, размещаемых на собственном ОРО в пределах лимита, он равен <b>0,3</b>.</p>
+      <p><b>К оопт</b> — коэффициент 2 для ООПТ. В данном случае не применяется, так как объект не на ООПТ.</p>
+      <p><b>К повышающий</b> — коэффициент 25 за сверхлимит. В данном случае не применяется, так как превышения лимита нет.</p>
+      <p><b>Масса</b> — для расчёта платы используется масса в тоннах (<b>10 тонн</b>), а не объём в м³.</p>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function() {
+  const CORRECT_IDS = ['mass', 'rate', 'k_ind', 'k_stim'];
+
+  const ALL_CHIPS = [
+    { id: 'mass',   label: '10 тонн',      type: 'mass' },
+    { id: 'volume', label: '20 м³',        type: 'volume' },
+    { id: 'k_ind',  label: 'К инд',        type: 'k_ind' },
+    { id: 'k_stim', label: 'К стим',       type: 'k_stim' }, // ИСПРАВЛЕНО: было 'k_opt' / 'К опт'
+    { id: 'k_up',   label: 'К повышающий', type: 'k_up' },
+    { id: 'rate',   label: 'Ставка платы', type: 'rate' }
+  ];
+
+  const shuffled = [...ALL_CHIPS].sort(() => Math.random() - 0.5);
+
+  const poolChipsEl = document.getElementById('poolChips');
+  const dropZone = document.getElementById('dropZone');
+  const checkBtn = document.getElementById('checkBtn');
+  const messageEl = document.getElementById('message');
+  const explanationModal = document.getElementById('explanationModal');
+
+  let zoneItems = [];
+
+  function renderPool() {
+    poolChipsEl.innerHTML = '';
+    shuffled.forEach(chip => {
+      const el = document.createElement('span');
+      el.className = 'chip pool';
+      el.textContent = chip.label;
+      el.dataset.id = chip.id;
+      if (zoneItems.includes(chip.id)) el.classList.add('used');
+      el.addEventListener('click', () => addToZone(chip.id));
+      poolChipsEl.appendChild(el);
+    });
+  }
+
+  function renderZone() {
+    dropZone.innerHTML = '';
+    dropZone.classList.toggle('has-items', zoneItems.length > 0);
+
+    if (zoneItems.length === 0) {
+      const ph = document.createElement('span');
+      ph.className = 'placeholder';
+      ph.textContent = 'Перетащите или нажмите на элементы ниже…';
+      dropZone.appendChild(ph);
+      return;
+    }
+
+    zoneItems.forEach((id, idx) => {
+      const chip = ALL_CHIPS.find(c => c.id === id);
+      if (idx > 0) {
+        const times = document.createElement('span');
+        times.className = 'times';
+        times.textContent = '*';
+        dropZone.appendChild(times);
+      }
+      const el = document.createElement('span');
+      el.className = 'chip in-zone';
+      el.textContent = chip.label;
+      el.dataset.id = id;
+      el.addEventListener('click', () => removeFromZone(id));
+      dropZone.appendChild(el);
+    });
+  }
+
+  function addToZone(id) {
+    if (zoneItems.includes(id)) return;
+    zoneItems.push(id);
+    messageEl.textContent = '';
+    messageEl.className = 'message';
+    explanationModal.classList.remove('visible');
+    renderPool();
+    renderZone();
+  }
+
+  function removeFromZone(id) {
+    zoneItems = zoneItems.filter(x => x !== id);
+    messageEl.textContent = '';
+    messageEl.className = 'message';
+    explanationModal.classList.remove('visible');
+    renderPool();
+    renderZone();
+  }
+
+  function check() {
+    document.querySelectorAll('.chip.in-zone').forEach(el => {
+      el.classList.remove('correct', 'wrong');
+    });
+
+    const zoneEls = dropZone.querySelectorAll('.chip.in-zone');
+    const zoneSet = new Set(zoneItems);
+    const correctSet = new Set(CORRECT_IDS);
+
+    let allCorrect = true;
+    let hasWrong = false;
+    let missing = [];
+
+    zoneEls.forEach(el => {
+      const id = el.dataset.id;
+      if (correctSet.has(id)) {
+        el.classList.add('correct');
+      } else {
+        el.classList.add('wrong');
+        hasWrong = true;
+        allCorrect = false;
+      }
+    });
+
+    CORRECT_IDS.forEach(id => {
+      if (!zoneSet.has(id)) {
+        missing.push(id);
+        allCorrect = false;
+      }
+    });
+
+    const extra = zoneItems.filter(id => !correctSet.has(id));
+
+    if (allCorrect && zoneItems.length === CORRECT_IDS.length) {
+      messageEl.textContent = '✅ Верно! Формула собрана правильно.';
+      messageEl.className = 'message success';
+    } else {
+      let msg = '❌ Есть ошибки. ';
+      if (hasWrong || extra.length > 0) msg += 'Красным выделены лишние элементы. ';
+      if (missing.length > 0) {
+        // ИСПРАВЛЕНО: безопасное получение названия, чтобы избежать падения скрипта
+        const names = missing.map(id => {
+          const chip = ALL_CHIPS.find(c => c.id === id);
+          return chip ? chip.label : id;
+        });
+        msg += 'Не хватает: ' + names.join(', ') + '.';
+      }
+      messageEl.textContent = msg;
+      messageEl.className = 'message error';
+      dropZone.classList.add('shake');
+      setTimeout(() => dropZone.classList.remove('shake'), 400);
+    }
+
+    explanationModal.classList.add('visible');
+  }
+
+  renderPool();
+  renderZone();
+  checkBtn.addEventListener('click', check);
+})();
+</script>
+</body>
+</html>
